@@ -325,4 +325,306 @@ lemma fareyLate_card_le_selberg (n p z : ℕ) (hn : 64 ≤ n) (heven : Even n)
     exact_mod_cast hQ
   exact hQR.trans hs
 
+/-- Discarding the roughness of `n-p*q` gives a plain prime-counting upper
+bound.  This relaxation loses a logarithm and is not sufficient for the target. -/
+lemma fareyLate_card_le_primeCounting (n p : ℕ) (hp : p.Prime) :
+    let I := Finset.Icc ((n + 2) / 3) ((2 * n) / 3)
+    let Q := (Finset.Icc p n).filter
+      (fun q => q.Prime ∧ p * q ∈ I ∧ (p * q).Coprime n ∧ p ≤ (n - p * q).minFac)
+    Q.card ≤ Nat.primeCounting (n / p) := by
+  dsimp only
+  rw [← Nat.primesLE_card_eq_primeCounting]
+  apply Finset.card_le_card
+  intro q hq
+  obtain ⟨hqI, hqprime, hpqI, hcop, hmin⟩ := Finset.mem_filter.mp hq
+  have hpqn : p * q ≤ n := by
+    have h := (Finset.mem_Icc.mp hpqI).2
+    omega
+  have hqdiv : q ≤ n / p := (Nat.le_div_iff_mul_le hp.pos).2 (by
+    simpa only [Nat.mul_comm] using hpqn)
+  exact Nat.mem_primesLE.mpr ⟨hqdiv, hqprime⟩
+
+/-- The whole frozen late count is bounded by a one-dimensional weighted prime
+sum.  The roughness condition is essential for the desired logarithmic scale. -/
+lemma fareyLate_card_le_two_sum_primeCounting (n : ℕ) (hn : 64 ≤ n) :
+    let I := Finset.Icc ((n + 2) / 3) ((2 * n) / 3)
+    let P := (Finset.range (n + 1)).filter
+      (fun p => p.Prime ∧ n < p ^ 3 ∧ p ^ 2 ≤ n)
+    (I.filter (fun u => u.Coprime n ∧
+      ⌊(n : ℝ) ^ (1 / 3 : ℝ)⌋₊ < (u * (n - u)).minFac ∧
+      (u * (n - u)).minFac ≤ Nat.sqrt n)).card ≤
+      2 * ∑ p ∈ P, Nat.primeCounting (n / p) := by
+  dsimp only
+  rw [fareyLate_card_eq_two_sum n hn]
+  apply Nat.mul_le_mul_left
+  apply Finset.sum_le_sum
+  intro p hp
+  exact fareyLate_card_le_primeCounting n p (Finset.mem_filter.mp hp).2.1
+
+/-- Wheel containing only primes below `p` which do not divide the target. -/
+def fareyLatePrimeWheel (n p : ℕ) : ℕ :=
+  ∏ r ∈ (p - 1).primesLE.filter (fun r => ¬r ∣ n), r
+
+lemma fareyLatePrimeWheel_squarefree (n p : ℕ) : Squarefree (fareyLatePrimeWheel n p) := by
+  classical
+  unfold fareyLatePrimeWheel
+  apply Finset.squarefree_prod_of_pairwise_isCoprime
+  · intro a ha b hb hab
+    change IsRelPrime a b
+    rw [← Nat.coprime_iff_isRelPrime]
+    exact (Nat.coprime_primes
+      (Nat.prime_of_mem_primesLE (Finset.mem_filter.mp ha).1)
+      (Nat.prime_of_mem_primesLE (Finset.mem_filter.mp hb).1)).mpr hab
+  · intro a ha
+    exact (Nat.prime_of_mem_primesLE (Finset.mem_filter.mp ha).1).squarefree
+
+lemma mem_fareyLatePrimeWheel_of_prime_dvd {n p r : ℕ}
+    (hr : r.Prime) (hrP : r ∣ fareyLatePrimeWheel n p) :
+    r ∈ (p - 1).primesLE.filter (fun r => ¬r ∣ n) := by
+  classical
+  unfold fareyLatePrimeWheel at hrP
+  rw [hr.prime.dvd_finsetProd_iff] at hrP
+  obtain ⟨a, ha, hra⟩ := hrP
+  have haP : a.Prime := Nat.prime_of_mem_primesLE (Finset.mem_filter.mp ha).1
+  have hra' : r = a := by
+    rcases (Nat.dvd_prime haP).mp hra with h | h
+    · exact (hr.ne_one h).elim
+    · exact h
+  simpa only [hra'] using ha
+
+lemma fareyLatePrimeWheel_not_two_dvd {n p : ℕ} (hn : Even n) :
+    ¬2 ∣ fareyLatePrimeWheel n p := by
+  intro hd
+  have hm := mem_fareyLatePrimeWheel_of_prime_dvd Nat.prime_two hd
+  exact (Finset.mem_filter.mp hm).2 (even_iff_two_dvd.mp hn)
+
+lemma fareyLatePrimeWheel_not_self_dvd {n p : ℕ} (hp : p.Prime) :
+    ¬p ∣ fareyLatePrimeWheel n p := by
+  intro hd
+  have hm := mem_fareyLatePrimeWheel_of_prime_dvd hp hd
+  have hle := Nat.mem_primesLE.mp (Finset.mem_filter.mp hm).1 |>.1
+  have hp0 := hp.pos
+  omega
+
+/-- Conditional prime-support density: one forbidden nonzero residue class. -/
+noncomputable def fareyLatePrimeDensity : ArithmeticFunction ℝ where
+  toFun d := (d.totient : ℝ)⁻¹
+  map_zero' := by simp
+
+@[simp] lemma fareyLatePrimeDensity_apply (d : ℕ) :
+    fareyLatePrimeDensity d = (d.totient : ℝ)⁻¹ := rfl
+
+lemma fareyLatePrimeDensity_isMultiplicative :
+    fareyLatePrimeDensity.IsMultiplicative := by
+  constructor
+  · simp
+  · intro a b hab
+    simp only [fareyLatePrimeDensity_apply, Nat.totient_mul hab, Nat.cast_mul]
+    exact mul_inv _ _
+
+/-- Prime-supported sequence for one late prime `p`. -/
+def fareyLatePrimeSupport (n p : ℕ) : Finset ℕ :=
+  (Finset.Icc p (n / p)).filter
+    (fun q => q.Prime ∧ p * q ∈ Finset.Icc ((n + 2) / 3) ((2 * n) / 3) ∧
+      (p * q).Coprime n)
+
+/-- The conditional prime-support Selberg model. -/
+noncomputable def fareyLatePrimeSieve (n p : ℕ) (hn : Even n) (hp : p.Prime) :
+    BoundingSieve :=
+  let P := fareyLatePrimeWheel n p
+  PrimePairSieve.imageSieve (fareyLatePrimeSupport n p) (fun q => n - p * q)
+    P (fareyLatePrimeWheel_squarefree n p) fareyLatePrimeDensity
+    fareyLatePrimeDensity_isMultiplicative
+    (fun r hr _ => by
+      have htot : 0 < r.totient := Nat.totient_pos.mpr hr.pos
+      simp only [fareyLatePrimeDensity_apply]
+      exact inv_pos.mpr (by exact_mod_cast htot))
+    (fun r hr hrP => by
+      have hm := mem_fareyLatePrimeWheel_of_prime_dvd hr hrP
+      have hrn : ¬r ∣ n := (Finset.mem_filter.mp hm).2
+      have hr2 : r ≠ 2 := by
+        intro h
+        subst r
+        exact hrn (even_iff_two_dvd.mp hn)
+      have hr3 : 3 ≤ r := by
+        have := hr.two_le
+        omega
+      simp only [fareyLatePrimeDensity_apply, Nat.totient_prime hr,
+        Nat.cast_sub hr.one_le, Nat.cast_one]
+      apply inv_lt_one_of_one_lt₀
+      have hrR : (3 : ℝ) ≤ (r : ℝ) := by exact_mod_cast hr3
+      linarith)
+
+lemma fareyLatePrimeWheel_coprime_iff (n p q : ℕ) (hn : 64 ≤ n) (hp : p.Prime)
+    (hpqI : p * q ∈ Finset.Icc ((n + 2) / 3) ((2 * n) / 3))
+    (hcop : (p * q).Coprime n) :
+    (fareyLatePrimeWheel n p).Coprime (n - p * q) ↔ p ≤ (n - p * q).minFac := by
+  have hpqn : p * q ≤ n := by
+    have h := (Finset.mem_Icc.mp hpqI).2
+    omega
+  have hfq : 1 < n - p * q := by
+    have h := (Finset.mem_Icc.mp hpqI).2
+    omega
+  constructor
+  · intro hc
+    by_contra hnot
+    have hlt : (n - p * q).minFac < p := Nat.lt_of_not_ge hnot
+    let r := (n - p * q).minFac
+    have hr : r.Prime := Nat.minFac_prime (by omega)
+    have hrd : r ∣ n - p * q := Nat.minFac_dvd _
+    by_cases hrn : r ∣ n
+    · have hrpq : r ∣ p * q := by
+        have hn_eq : n - p * q + p * q = n := Nat.sub_add_cancel hpqn
+        have hrn' : r ∣ n - p * q + p * q := hn_eq.symm ▸ hrn
+        exact (Nat.dvd_add_iff_left hrd).mpr (by simpa only [Nat.add_comm] using hrn')
+      have hr1 : r ∣ 1 := by
+        rw [← hcop.gcd_eq_one]
+        exact Nat.dvd_gcd hrpq hrn
+      exact hr.ne_one (Nat.dvd_one.mp hr1)
+    · have hm : r ∈ (p - 1).primesLE.filter (fun r => ¬r ∣ n) := by
+        apply Finset.mem_filter.mpr
+        refine ⟨Nat.mem_primesLE.mpr ⟨?_, hr⟩, hrn⟩
+        have hp0 := hp.pos
+        omega
+      have hrP : r ∣ fareyLatePrimeWheel n p := Finset.dvd_prod_of_mem id hm
+      have hr1 : r ∣ 1 := by
+        rw [← hc.gcd_eq_one]
+        exact Nat.dvd_gcd hrP hrd
+      exact hr.ne_one (Nat.dvd_one.mp hr1)
+  · intro hmin
+    apply Nat.coprime_of_dvd
+    intro r hr hrP
+    have hm := mem_fareyLatePrimeWheel_of_prime_dvd hr hrP
+    have hle := Nat.mem_primesLE.mp (Finset.mem_filter.mp hm).1 |>.1
+    have hrp : r < p := by
+      have hp0 := hp.pos
+      omega
+    intro hd
+    exact (not_le_of_gt hrp) (hmin.trans (Nat.minFac_le_of_dvd hr.two_le hd))
+
+/-- The conditional prime-supported sieve is exactly `Q_p`, not merely a
+superset of it. -/
+lemma fareyLatePrimeSieve_siftedSum (n p : ℕ) (hn : 64 ≤ n) (heven : Even n)
+    (hp : p.Prime) :
+    (fareyLatePrimeSieve n p heven hp).siftedSum =
+      (((Finset.Icc p n).filter (fun q => q.Prime ∧
+        p * q ∈ Finset.Icc ((n + 2) / 3) ((2 * n) / 3) ∧ (p * q).Coprime n ∧
+        p ≤ (n - p * q).minFac)).card : ℝ) := by
+  unfold fareyLatePrimeSieve
+  rw [PrimePairSieve.imageSieve_siftedSum]
+  apply congrArg (fun s : Finset ℕ => (s.card : ℝ))
+  ext q
+  simp only [fareyLatePrimeSupport, Finset.mem_filter, Finset.mem_Icc]
+  constructor
+  · rintro ⟨⟨⟨hpq, hqdiv⟩, hqprime, hpqI, hcop⟩, hwheel⟩
+    exact ⟨⟨hpq, hqdiv.trans (Nat.div_le_self n p)⟩, hqprime, hpqI, hcop,
+      (fareyLatePrimeWheel_coprime_iff n p q hn hp (Finset.mem_Icc.mpr hpqI) hcop).mp hwheel⟩
+  · rintro ⟨⟨hpq, hqn⟩, hqprime, hpqI, hcop, hmin⟩
+    have hpqn : p * q ≤ n := by
+      have h := hpqI.2
+      omega
+    have hqdiv : q ≤ n / p := (Nat.le_div_iff_mul_le hp.pos).2 (by
+      simpa only [Nat.mul_comm] using hpqn)
+    exact ⟨⟨⟨hpq, hqdiv⟩, hqprime, hpqI, hcop⟩,
+      (fareyLatePrimeWheel_coprime_iff n p q hn hp (Finset.mem_Icc.mpr hpqI) hcop).mpr hmin⟩
+
+/-- The remainder is precisely a prime-counting discrepancy in the divisibility
+class `p * q ≡ n (mod d)`, with expected density `1 / φ(d)`. -/
+lemma fareyLatePrimeSieve_rem (n p d : ℕ) (heven : Even n) (hp : p.Prime) :
+    BoundingSieve.rem (s := fareyLatePrimeSieve n p heven hp) d =
+      (((fareyLatePrimeSupport n p).filter (fun q => d ∣ n - p * q)).card : ℝ) -
+        (d.totient : ℝ)⁻¹ * ((fareyLatePrimeSupport n p).card : ℝ) := by
+  simp only [fareyLatePrimeSieve, PrimePairSieve.imageSieve_rem,
+    fareyLatePrimeDensity_apply]
+
+/-- The optimal Selberg upper bound for the exact prime-supported model.  No
+bounded error envelope is imposed: the genuine `errSum` is retained.
+
+Numerical caution: this conditional one-dimensional Selberg normalization is
+not presently a viable route to the frozen constant.  With exact truncated
+normalizers at `n = 10^8` and `z = (n/p)^(3/4)`, even undercounting prime masses
+by truncating the prime table gives `2 * Σ |A_p| / G_p` about `3.844` times
+`n / (log n)^2`.  The exact remainder interface below is therefore kept as a
+research tool, not asserted to close the `7/4` budget. -/
+lemma fareyLate_card_le_prime_selberg (n p z : ℕ) (hn : 64 ≤ n)
+    (heven : Even n) (hp : p.Prime) (hz : 1 ≤ z) :
+    (((Finset.Icc p n).filter (fun q => q.Prime ∧
+      p * q ∈ Finset.Icc ((n + 2) / 3) ((2 * n) / 3) ∧ (p * q).Coprime n ∧
+      p ≤ (n - p * q).minFac)).card : ℝ) ≤
+      ((fareyLatePrimeSupport n p).card : ℝ) /
+          SelbergOptimal.normalizer (fareyLatePrimeSieve n p heven hp) z +
+        BoundingSieve.errSum (s := fareyLatePrimeSieve n p heven hp)
+          (BoundingSieve.lambdaSquared
+            (SelbergOptimal.optimalWeight (fareyLatePrimeSieve n p heven hp) z)) := by
+  rw [← fareyLatePrimeSieve_siftedSum n p hn heven hp]
+  exact SelbergOptimal.siftedSum_le _ hz
+
+/-- The sharp normalized Selberg weight bound on the truncated support. -/
+lemma fareyLate_abs_optimalWeight_le_one (s : BoundingSieve) {z d : ℕ}
+    (hz : 1 ≤ z) (hd : d ∣ s.prodPrimes) (hdz : d ≤ z) :
+    |SelbergOptimal.optimalWeight s z d| ≤ 1 := by
+  rw [SelbergOptimal.optimalWeight_formula s z d hd]
+  convert SelbergOptimal.abs_normalized_complement_le_one s hz hd using 1
+  unfold SelbergOptimal.complementNormalizer
+  congr 1
+  ring
+
+/-- The exact remainder sum is bounded by ordered pairs of truncated divisors.
+This is the finite interface to which averaged prime-distribution estimates can
+be applied, without imposing an elementary remainder envelope. -/
+lemma fareyLatePrimeSieve_errSum_le_pair_sum (n p z : ℕ)
+    (heven : Even n) (hp : p.Prime) (hz : 1 ≤ z) :
+    let s := fareyLatePrimeSieve n p heven hp
+    BoundingSieve.errSum (s := s) (BoundingSieve.lambdaSquared
+      (SelbergOptimal.optimalWeight s z)) ≤
+      ∑ a ∈ s.prodPrimes.divisors.filter (fun a => a ≤ z),
+        ∑ b ∈ s.prodPrimes.divisors.filter (fun b => b ≤ z),
+          |BoundingSieve.rem (s := s) (Nat.lcm a b)| := by
+  dsimp only
+  let s := fareyLatePrimeSieve n p heven hp
+  let D := s.prodPrimes.divisors
+  let Dz := D.filter (fun d => d ≤ z)
+  calc
+    _ ≤ ∑ a ∈ D, ∑ b ∈ D,
+        |SelbergOptimal.optimalWeight s z a| * |SelbergOptimal.optimalWeight s z b| *
+          |BoundingSieve.rem (s := s) (Nat.lcm a b)| :=
+      SelbergError.errSum_lambdaSquared_le s _
+    _ = ∑ a ∈ Dz, ∑ b ∈ D,
+        |SelbergOptimal.optimalWeight s z a| * |SelbergOptimal.optimalWeight s z b| *
+          |BoundingSieve.rem (s := s) (Nat.lcm a b)| := by
+      symm
+      apply Finset.sum_subset (Finset.filter_subset _ _)
+      intro a haD haDz
+      have haz : z < a := by
+        simpa only [Dz, Finset.mem_filter, haD, true_and, not_le] using haDz
+      rw [SelbergOptimal.optimalWeight_eq_zero_of_lt s haz]
+      simp
+    _ = ∑ a ∈ Dz, ∑ b ∈ Dz,
+        |SelbergOptimal.optimalWeight s z a| * |SelbergOptimal.optimalWeight s z b| *
+          |BoundingSieve.rem (s := s) (Nat.lcm a b)| := by
+      apply Finset.sum_congr rfl
+      intro a ha
+      symm
+      apply Finset.sum_subset (Finset.filter_subset _ _)
+      intro b hbD hbDz
+      have hbz : z < b := by
+        simpa only [Dz, Finset.mem_filter, hbD, true_and, not_le] using hbDz
+      rw [SelbergOptimal.optimalWeight_eq_zero_of_lt s hbz]
+      simp
+    _ ≤ ∑ a ∈ Dz, ∑ b ∈ Dz, |BoundingSieve.rem (s := s) (Nat.lcm a b)| := by
+      apply Finset.sum_le_sum
+      intro a ha
+      apply Finset.sum_le_sum
+      intro b hb
+      have ha' := Finset.mem_filter.mp ha
+      have hb' := Finset.mem_filter.mp hb
+      have hwa := fareyLate_abs_optimalWeight_le_one s hz
+        (Nat.dvd_of_mem_divisors ha'.1) ha'.2
+      have hwb := fareyLate_abs_optimalWeight_le_one s hz
+        (Nat.dvd_of_mem_divisors hb'.1) hb'.2
+      calc
+        _ ≤ 1 * 1 * |BoundingSieve.rem (s := s) (Nat.lcm a b)| := by
+          gcongr
+        _ = _ := by ring
+
 end Conjectures.Goldbach
