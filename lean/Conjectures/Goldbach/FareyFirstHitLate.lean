@@ -575,6 +575,17 @@ lemma fareyLate_centered_algebra (a b ca cb : ℝ) :
   dsimp only
   ring
 
+lemma fareyLate_sum_centered_algebra (S : Finset ℕ) (a b ca cb : ℕ → ℝ) :
+    2 * (∑ i ∈ S, a i * b i) + (∑ i ∈ S, a i * a i) =
+      (∑ i ∈ S, (2 * ca i * cb i + ca i * ca i +
+        2 * ca i * (b i - cb i) + 2 * (a i - ca i) * cb i +
+        2 * ca i * (a i - ca i))) +
+      ∑ i ∈ S, (a i - ca i) * (2 * (b i - cb i) + (a i - ca i)) := by
+  rw [Finset.mul_sum, ← Finset.sum_add_distrib, ← Finset.sum_add_distrib]
+  apply Finset.sum_congr rfl
+  intro i hi
+  simpa only [mul_assoc] using fareyLate_centered_algebra (a i) (b i) (ca i) (cb i)
+
 /-- The unweighted dimension-two Selberg sieve for one late prime `p`. -/
 noncomputable def fareyLateSieve (n p P : ℕ) (hn : 2 ∣ n) (hP : Squarefree P) :
     BoundingSieve :=
