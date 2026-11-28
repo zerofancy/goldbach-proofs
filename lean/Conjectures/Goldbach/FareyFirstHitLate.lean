@@ -228,6 +228,353 @@ lemma fareyLate_polynomial_count_density_discrepancy (n p d : ℕ)
     zmod_predicate_Ico_discrepancy d
       (fun x : ZMod d => x * ((n : ZMod d) - p * x) = 0) p N
 
+/-- A central-window integer whose least prime factor passes the cube-root
+cutoff is either prime or an ordered product of two primes passing the same
+cutoff. -/
+lemma fareyLate_prime_or_semiprime {n m : ℕ} (hn : 64 ≤ n)
+    (hm : m ∈ Finset.Icc ((n + 2) / 3) ((2 * n) / 3))
+    (hrough : n < m.minFac ^ 3) :
+    m.Prime ∨ ∃ p q : ℕ, p.Prime ∧ q.Prime ∧ p ≤ q ∧ m = p * q ∧
+      n < p ^ 3 ∧ n < q ^ 3 := by
+  have hm22 : 22 ≤ m := by
+    obtain ⟨hm1, hm2⟩ := Finset.mem_Icc.mp hm
+    have h3m : n ≤ 3 * m := by
+      have h := (Nat.div_le_iff_le_mul_add_pred (by norm_num : 0 < 3)).mp hm1
+      omega
+    omega
+  have hmn : m < n := by
+    obtain ⟨hm1, hm2⟩ := Finset.mem_Icc.mp hm
+    have h3m : 3 * m ≤ 2 * n := by
+      have h := (Nat.le_div_iff_mul_le (by norm_num : 0 < 3)).mp hm2
+      omega
+    omega
+  by_cases hmp : m.Prime
+  · exact Or.inl hmp
+  · right
+    let p := m.minFac
+    let q := m / p
+    change n < p ^ 3 at hrough
+    have hp : p.Prime := Nat.minFac_prime (by omega : m ≠ 1)
+    have hpd : p ∣ m := Nat.minFac_dvd _
+    have hm_eq : m = p * q := (Nat.mul_div_cancel' hpd).symm
+    have hqpos : 0 < q := by
+      have hpm : p ≤ m := Nat.le_of_dvd (by omega) hpd
+      exact Nat.div_pos hpm hp.pos
+    have hq1 : q ≠ 1 := by
+      intro hq
+      apply hmp
+      rw [hm_eq, hq, mul_one]
+      exact hp
+    have hq2 : 2 ≤ q := by omega
+    have hp_le {d : ℕ} (hdm : d ∣ m) (hd : 1 < d) : p ≤ d := by
+      obtain ⟨r, hr, hrd⟩ := Nat.exists_prime_and_dvd (by omega : d ≠ 1)
+      exact (Nat.minFac_le_of_dvd hr.two_le (hrd.trans hdm)).trans
+        (Nat.le_of_dvd (by omega) hrd)
+    have hq : q.Prime := by
+      by_contra hqnp
+      obtain ⟨d, hdq, hd2, hdlt⟩ := (Nat.not_prime_iff_exists_dvd_lt hq2).mp hqnp
+      have hdm : d ∣ m := hdq.trans (Nat.div_dvd_of_dvd hpd)
+      have hdge : p ≤ d := hp_le hdm (by omega)
+      have hqd2 : 2 ≤ q / d := by
+        rw [Nat.le_div_iff_mul_le (by omega : 0 < d)]
+        obtain ⟨k, hk⟩ := hdq
+        rw [hk] at hdlt ⊢
+        rcases k with _ | _ | k
+        · simp at hdlt
+        · simp at hdlt
+        · calc
+            2 * d ≤ (k + 2) * d := Nat.mul_le_mul_right d (by omega)
+            _ = d * (k + 2) := Nat.mul_comm _ _
+      have hqdd : q / d ∣ m := (Nat.div_dvd_of_dvd hdq).trans (Nat.div_dvd_of_dvd hpd)
+      have hqdge : p ≤ q / d := hp_le hqdd (by omega)
+      have hq_eq : q = d * (q / d) := (Nat.mul_div_cancel' hdq).symm
+      have hcube : p ^ 3 ≤ m := by
+        rw [hm_eq, hq_eq]
+        have hmul : p * (p * p) ≤ p * (d * (q / d)) :=
+          Nat.mul_le_mul_left p (Nat.mul_le_mul hdge hqdge)
+        have hpow : p ^ 3 = p * (p * p) := by ring
+        rwa [hpow]
+      exact lt_irrefl n (hrough.trans_le (hcube.trans hmn.le))
+    have hpq : p ≤ q := hp_le (Nat.div_dvd_of_dvd hpd) (by omega)
+    have hprough : n < p ^ 3 := hrough
+    have hqrough : n < q ^ 3 := hprough.trans_le (Nat.pow_le_pow_left hpq 3)
+    exact ⟨p, q, hp, hq, hpq, hm_eq, hprough, hqrough⟩
+
+/-- Ordered rough-semiprime indicator in the central window. -/
+noncomputable def fareyLateA (n m : ℕ) : ℕ := by
+  classical
+  exact if m ∈ Finset.Icc ((n + 2) / 3) ((2 * n) / 3) ∧
+      ∃ p q : ℕ, p.Prime ∧ q.Prime ∧ p ≤ q ∧ m = p * q ∧
+        n < p ^ 3 ∧ n < q ^ 3 then 1 else 0
+
+/-- Prime indicator in the central window. -/
+noncomputable def fareyLateB (n m : ℕ) : ℕ :=
+  if m ∈ Finset.Icc ((n + 2) / 3) ((2 * n) / 3) ∧ m.Prime then 1 else 0
+
+lemma fareyLateA_eq_one_of_rough {n m : ℕ} (hn : 64 ≤ n)
+    (hm : m ∈ Finset.Icc ((n + 2) / 3) ((2 * n) / 3))
+    (hrough : n < m.minFac ^ 3) (hmp : ¬m.Prime) :
+    fareyLateA n m = 1 := by
+  unfold fareyLateA
+  rw [if_pos]
+  exact ⟨hm, fareyLate_prime_or_semiprime hn hm hrough |>.resolve_left hmp⟩
+
+lemma fareyLateB_eq_one {n m : ℕ}
+    (hm : m ∈ Finset.Icc ((n + 2) / 3) ((2 * n) / 3)) (hmp : m.Prime) :
+    fareyLateB n m = 1 := by
+  exact if_pos ⟨hm, hmp⟩
+
+lemma fareyLate_complement_central {n m : ℕ} (hn : 64 ≤ n)
+    (hm : m ∈ Finset.Icc ((n + 2) / 3) ((2 * n) / 3)) :
+    n - m ∈ Finset.Icc ((n + 2) / 3) ((2 * n) / 3) := by
+  obtain ⟨hm1, hm2⟩ := Finset.mem_Icc.mp hm
+  have hlo : n ≤ 3 * m := by
+    have h := (Nat.div_le_iff_le_mul_add_pred (by norm_num : 0 < 3)).mp hm1
+    omega
+  have hhi : 3 * m ≤ 2 * n := by
+    have h := (Nat.le_div_iff_mul_le (by norm_num : 0 < 3)).mp hm2
+    omega
+  rw [Finset.mem_Icc]
+  constructor
+  · rw [Nat.div_le_iff_le_mul_add_pred (by norm_num : 0 < 3)]
+    omega
+  · rw [Nat.le_div_iff_mul_le (by norm_num : 0 < 3)]
+    omega
+
+lemma fareyLate_complement_rough {n p q : ℕ}
+    (hp3 : n < p ^ 3) (hmin : p ≤ (n - p * q).minFac) :
+    n < (n - p * q).minFac ^ 3 :=
+  hp3.trans_le (Nat.pow_le_pow_left hmin 3)
+
+lemma fareyLate_complement_A_or_B {n p q : ℕ} (hn : 64 ≤ n)
+    (hpqI : p * q ∈ Finset.Icc ((n + 2) / 3) ((2 * n) / 3))
+    (hp3 : n < p ^ 3) (hmin : p ≤ (n - p * q).minFac) :
+    fareyLateB n (n - p * q) = 1 ∨ fareyLateA n (n - p * q) = 1 := by
+  have hkI := fareyLate_complement_central hn hpqI
+  have hk3 := fareyLate_complement_rough hp3 hmin
+  by_cases hk : (n - p * q).Prime
+  · exact Or.inl (fareyLateB_eq_one hkI hk)
+  · exact Or.inr (fareyLateA_eq_one_of_rough hn hkI hk3 hk)
+
+lemma fareyLate_central_bounds {n u : ℕ} (hn : 64 ≤ n)
+    (hu : u ∈ Finset.Icc ((n + 2) / 3) ((2 * n) / 3)) :
+    22 ≤ u ∧ u < n ∧ 22 ≤ n - u ∧ n - u < n := by
+  obtain ⟨hu1, hu2⟩ := Finset.mem_Icc.mp hu
+  have hlo : n ≤ 3 * u := by
+    have h := (Nat.div_le_iff_le_mul_add_pred (by norm_num : 0 < 3)).mp hu1
+    omega
+  have hhi : 3 * u ≤ 2 * n := by
+    have h := (Nat.le_div_iff_mul_le (by norm_num : 0 < 3)).mp hu2
+    omega
+  omega
+
+lemma fareyLate_minFac_le_left {n u : ℕ} (hn : 64 ≤ n)
+    (hu : u ∈ Finset.Icc ((n + 2) / 3) ((2 * n) / 3)) :
+    (u * (n - u)).minFac ≤ u.minFac := by
+  have hb := fareyLate_central_bounds hn hu
+  apply Nat.minFac_le_of_dvd (Nat.minFac_prime (by omega : u ≠ 1)).two_le
+  exact (Nat.minFac_dvd u).trans (dvd_mul_right u (n - u))
+
+lemma fareyLate_minFac_le_right {n u : ℕ} (hn : 64 ≤ n)
+    (hu : u ∈ Finset.Icc ((n + 2) / 3) ((2 * n) / 3)) :
+    (u * (n - u)).minFac ≤ (n - u).minFac := by
+  have hb := fareyLate_central_bounds hn hu
+  apply Nat.minFac_le_of_dvd (Nat.minFac_prime (by omega : n - u ≠ 1)).two_le
+  exact (Nat.minFac_dvd (n - u)).trans (dvd_mul_left (n - u) u)
+
+lemma fareyLate_sqrt_lt_of_central_prime {n u : ℕ} (hn : 64 ≤ n)
+    (hu : u ∈ Finset.Icc ((n + 2) / 3) ((2 * n) / 3)) :
+    Nat.sqrt n < u := by
+  obtain ⟨hu1, hu2⟩ := Finset.mem_Icc.mp hu
+  have hlo : n ≤ 3 * u := by
+    have h := (Nat.div_le_iff_le_mul_add_pred (by norm_num : 0 < 3)).mp hu1
+    omega
+  have hb := fareyLate_central_bounds hn hu
+  rw [Nat.sqrt_lt]
+  nlinarith
+
+/-- Both sides of a late hit are rough, hence lie in `A ∪ B`; at least one
+side is genuinely semiprime (`A`), since two central-window primes would put
+the least factor beyond the square-root cutoff. -/
+lemma fareyLate_hit_sides {n u : ℕ} (hn : 64 ≤ n)
+    (hu : u ∈ Finset.Icc ((n + 2) / 3) ((2 * n) / 3))
+    (hrough : n < (u * (n - u)).minFac ^ 3)
+    (hlate : (u * (n - u)).minFac ≤ Nat.sqrt n) :
+    (fareyLateA n u = 1 ∨ fareyLateB n u = 1) ∧
+      (fareyLateA n (n - u) = 1 ∨ fareyLateB n (n - u) = 1) ∧
+      (fareyLateA n u = 1 ∨ fareyLateA n (n - u) = 1) := by
+  have hk := fareyLate_complement_central hn hu
+  have hb := fareyLate_central_bounds hn hu
+  have hu3 : n < u.minFac ^ 3 := hrough.trans_le
+    (Nat.pow_le_pow_left (fareyLate_minFac_le_left hn hu) 3)
+  have hk3 : n < (n - u).minFac ^ 3 := hrough.trans_le
+    (Nat.pow_le_pow_left (fareyLate_minFac_le_right hn hu) 3)
+  have huAB : fareyLateA n u = 1 ∨ fareyLateB n u = 1 := by
+    by_cases hup : u.Prime
+    · exact Or.inr (fareyLateB_eq_one hu hup)
+    · exact Or.inl (fareyLateA_eq_one_of_rough hn hu hu3 hup)
+  have hkAB : fareyLateA n (n - u) = 1 ∨ fareyLateB n (n - u) = 1 := by
+    by_cases hkp : (n - u).Prime
+    · exact Or.inr (fareyLateB_eq_one hk hkp)
+    · exact Or.inl (fareyLateA_eq_one_of_rough hn hk hk3 hkp)
+  refine ⟨huAB, hkAB, ?_⟩
+  by_cases hAu : fareyLateA n u = 1
+  · exact Or.inl hAu
+  by_cases hAk : fareyLateA n (n - u) = 1
+  · exact Or.inr hAk
+  have hup : u.Prime := by
+    by_contra hnp
+    exact hAu (fareyLateA_eq_one_of_rough hn hu hu3 hnp)
+  have hkp : (n - u).Prime := by
+    by_contra hnp
+    exact hAk (fareyLateA_eq_one_of_rough hn hk hk3 hnp)
+  have hF : (u * (n - u)).minFac.Prime := Nat.minFac_prime (by
+    have hmul : 22 * 22 ≤ u * (n - u) := Nat.mul_le_mul hb.1 hb.2.2.1
+    omega)
+  rcases (Nat.Prime.dvd_mul hF).mp (Nat.minFac_dvd _) with hFd | hFd
+  · have hFu : (u * (n - u)).minFac = u := by
+      rcases (Nat.dvd_prime hup).mp hFd with h | h
+      · exact (hF.ne_one h).elim
+      · exact h
+    have hs := fareyLate_sqrt_lt_of_central_prime hn hu
+    omega
+  · have hFk : (u * (n - u)).minFac = n - u := by
+      rcases (Nat.dvd_prime hkp).mp hFd with h | h
+      · exact (hF.ne_one h).elim
+      · exact h
+    have hs := fareyLate_sqrt_lt_of_central_prime hn hk
+    omega
+
+/-- Ordered `A * A` and `A * B` targets on all complements `m + (n-m) = n`. -/
+noncomputable def fareyLateTA (n : ℕ) : Finset ℕ := by
+  classical
+  exact (Finset.Icc 0 n).filter (fun m => fareyLateA n m = 1 ∧ fareyLateA n (n - m) = 1)
+
+noncomputable def fareyLateTB (n : ℕ) : Finset ℕ := by
+  classical
+  exact (Finset.Icc 0 n).filter (fun m => fareyLateA n m = 1 ∧ fareyLateB n (n - m) = 1)
+
+lemma fareyLateA_eq_zero_or_one (n m : ℕ) : fareyLateA n m = 0 ∨ fareyLateA n m = 1 := by
+  unfold fareyLateA
+  split <;> simp
+
+lemma fareyLateB_eq_zero_or_one (n m : ℕ) : fareyLateB n m = 0 ∨ fareyLateB n m = 1 := by
+  unfold fareyLateB
+  split <;> simp
+
+lemma fareyLateA_mul_B (n m : ℕ) :
+    fareyLateA n m * fareyLateB n (n - m) =
+      if fareyLateA n m = 1 ∧ fareyLateB n (n - m) = 1 then 1 else 0 := by
+  rcases fareyLateA_eq_zero_or_one n m with hA | hA <;>
+    rcases fareyLateB_eq_zero_or_one n (n - m) with hB | hB <;>
+      simp [hA, hB]
+
+lemma fareyLateA_mul_A (n m : ℕ) :
+    fareyLateA n m * fareyLateA n (n - m) =
+      if fareyLateA n m = 1 ∧ fareyLateA n (n - m) = 1 then 1 else 0 := by
+  rcases fareyLateA_eq_zero_or_one n m with hA | hA <;>
+    rcases fareyLateA_eq_zero_or_one n (n - m) with hB | hB <;>
+      simp [hA, hB]
+
+lemma fareyLateTB_card (n : ℕ) :
+    (fareyLateTB n).card = ∑ m ∈ Finset.Icc 0 n, fareyLateA n m * fareyLateB n (n - m) := by
+  classical
+  simp only [fareyLateTB, Finset.card_filter, fareyLateA_mul_B]
+
+lemma fareyLateTA_card (n : ℕ) :
+    (fareyLateTA n).card = ∑ m ∈ Finset.Icc 0 n, fareyLateA n m * fareyLateA n (n - m) := by
+  classical
+  simp only [fareyLateTA, Finset.card_filter, fareyLateA_mul_A]
+
+/-- The exact late-hit set embeds with multiplicity at most two into the
+ordered `A*B` part and at most once into the ordered `A*A` part. -/
+lemma fareyLate_card_le_AB_model (n : ℕ) (hn : 64 ≤ n) :
+    let I := Finset.Icc ((n + 2) / 3) ((2 * n) / 3)
+    let H := I.filter (fun u => u.Coprime n ∧
+      ⌊(n : ℝ) ^ (1 / 3 : ℝ)⌋₊ < (u * (n - u)).minFac ∧
+      (u * (n - u)).minFac ≤ Nat.sqrt n)
+    H.card ≤ 2 * (fareyLateTB n).card + (fareyLateTA n).card := by
+  classical
+  dsimp only
+  let I := Finset.Icc ((n + 2) / 3) ((2 * n) / 3)
+  let H := I.filter (fun u => u.Coprime n ∧
+    ⌊(n : ℝ) ^ (1 / 3 : ℝ)⌋₊ < (u * (n - u)).minFac ∧
+    (u * (n - u)).minFac ≤ Nat.sqrt n)
+  let HA := H.filter (fun u => fareyLateA n u = 1)
+  let H0 := H.filter (fun u => ¬fareyLateA n u = 1)
+  have hsides {u : ℕ} (hu : u ∈ H) :
+      (fareyLateA n u = 1 ∨ fareyLateB n u = 1) ∧
+        (fareyLateA n (n - u) = 1 ∨ fareyLateB n (n - u) = 1) ∧
+        (fareyLateA n u = 1 ∨ fareyLateA n (n - u) = 1) := by
+    obtain ⟨huI, hcop, hr, hl⟩ := Finset.mem_filter.mp hu
+    exact fareyLate_hit_sides hn huI (fareyLate_floor_cubeRoot_lt_iff.mp hr) hl
+  have hA : HA.card ≤ (fareyLateTA n ∪ fareyLateTB n).card := by
+    apply Finset.card_le_card_of_injOn (fun u => u)
+    · intro u hu
+      obtain ⟨huH, hAu⟩ := Finset.mem_filter.mp hu
+      have huI := (Finset.mem_filter.mp huH).1
+      have hb := fareyLate_central_bounds hn huI
+      have hu0 : u ∈ Finset.Icc 0 n := Finset.mem_Icc.mpr ⟨Nat.zero_le _, by omega⟩
+      have hs := hsides huH
+      apply Finset.mem_union.mpr
+      rcases hs.2.1 with hAk | hBk
+      · exact Or.inl (Finset.mem_filter.mpr ⟨hu0, hAu, hAk⟩)
+      · exact Or.inr (Finset.mem_filter.mpr ⟨hu0, hAu, hBk⟩)
+    · intro u hu v hv huv
+      exact huv
+  have h0 : H0.card ≤ (fareyLateTB n).card := by
+    apply Finset.card_le_card_of_injOn (fun u => n - u)
+    · intro u hu
+      change n - u ∈ fareyLateTB n
+      obtain ⟨huH, hAu⟩ := Finset.mem_filter.mp hu
+      have huI := (Finset.mem_filter.mp huH).1
+      have hb := fareyLate_central_bounds hn huI
+      have hs := hsides huH
+      have hBu : fareyLateB n u = 1 := hs.1.resolve_left hAu
+      have hAk : fareyLateA n (n - u) = 1 := hs.2.2.resolve_left hAu
+      have hu_le : u ≤ n := by omega
+      apply Finset.mem_filter.mpr
+      refine ⟨Finset.mem_Icc.mpr ⟨Nat.zero_le _, by omega⟩, hAk, ?_⟩
+      rwa [Nat.sub_sub_self hu_le]
+    · intro u hu v hv huv
+      have huI := (Finset.mem_filter.mp (Finset.mem_filter.mp hu).1).1
+      have hvI := (Finset.mem_filter.mp (Finset.mem_filter.mp hv).1).1
+      have hub := fareyLate_central_bounds hn huI
+      have hvb := fareyLate_central_bounds hn hvI
+      change n - u = n - v at huv
+      omega
+  have hsplit : HA.card + H0.card = H.card := by
+    exact Finset.card_filter_add_card_filter_not (fun u => fareyLateA n u = 1)
+  calc
+    H.card = HA.card + H0.card := hsplit.symm
+    _ ≤ ((fareyLateTA n).card + (fareyLateTB n).card) + (fareyLateTB n).card :=
+      Nat.add_le_add (hA.trans (Finset.card_union_le _ _)) h0
+    _ = 2 * (fareyLateTB n).card + (fareyLateTA n).card := by omega
+
+/-- Frozen late count bounded directly by `2 * (A*B)(n) + (A*A)(n)`. -/
+lemma fareyLate_card_le_convolution (n : ℕ) (hn : 64 ≤ n) :
+    let I := Finset.Icc ((n + 2) / 3) ((2 * n) / 3)
+    let H := I.filter (fun u => u.Coprime n ∧
+      ⌊(n : ℝ) ^ (1 / 3 : ℝ)⌋₊ < (u * (n - u)).minFac ∧
+      (u * (n - u)).minFac ≤ Nat.sqrt n)
+    H.card ≤
+      2 * (∑ m ∈ Finset.Icc 0 n, fareyLateA n m * fareyLateB n (n - m)) +
+        ∑ m ∈ Finset.Icc 0 n, fareyLateA n m * fareyLateA n (n - m) := by
+  rw [← fareyLateTB_card, ← fareyLateTA_card]
+  exact fareyLate_card_le_AB_model n hn
+
+/-- Exact centering identity.  The final term is the only residual consisting
+solely of centered sequences; the three cross terms must remain in the main
+continuous model or be estimated separately. -/
+lemma fareyLate_centered_algebra (a b ca cb : ℝ) :
+    let ea := a - ca
+    let eb := b - cb
+    2 * a * b + a * a =
+      (2 * ca * cb + ca * ca + 2 * ca * eb + 2 * ea * cb + 2 * ca * ea) +
+        ea * (2 * eb + ea) := by
+  dsimp only
+  ring
+
 /-- The unweighted dimension-two Selberg sieve for one late prime `p`. -/
 noncomputable def fareyLateSieve (n p P : ℕ) (hn : 2 ∣ n) (hP : Squarefree P) :
     BoundingSieve :=
